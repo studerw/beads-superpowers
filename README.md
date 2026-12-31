@@ -1,3 +1,20 @@
+## Customizations from [DollarDill/beads-superpowers](https://github.com/DollarDill/beads-superpowers)
+
+This `custom` branch tracks upstream [`DollarDill/beads-superpowers`](https://github.com/DollarDill/beads-superpowers) (`main` is kept as an exact mirror of `upstream/main`) with the following fork-specific changes rebased on top:
+
+- **Default-off workflow mode (`ad-hoc` by default):** Sessions start with workflow mode `off` so casual Q&A does not auto-invoke workflow skills or touch `.beads/`. Say `"workflow on"` / `"workflow off"`, set `BEADS_WORKFLOW=on|off`, or write `.beads-workflow` (or `~/.config/beads-superpowers/workflow`). Security rules stay active in both modes. See [Settings: Workflow mode](docs/reference/settings.md#workflow-mode-off-by-default).
+- **`CODEX_PLUGIN_ROOT` hook dialect kept:** `hooks/session-start` retains the `CODEX_PLUGIN_ROOT` nested-JSON dialect so project-scoped `.codex/hooks.json` setups continue to work.
+- **Additional fork documentation under `docs/`:**
+  - [End-to-End Walkthrough (Virtual Beads UI)](docs/guides/walkthrough.md): 9-iteration multi-harness build showing `.beads/` state after every step (ported from [`USER_GUIDE.md`](https://github.com/studerw/beads-pw-test/blob/main/USER_GUIDE.md)).
+  - [Skills and beads matrix](docs/reference/skills.md#skills-and-beads-who-reads-and-writes-what): what each skill reads and writes in `bd` and git.
+  - [Anatomy of the Beads database](docs/understand/memory.md#anatomy-of-the-beads-database): the 5 record kinds stored in `.beads/`.
+
+---
+
+> Below this line is synced verbatim with upstream [DollarDill/beads-superpowers](https://github.com/DollarDill/beads-superpowers) (`main`).
+
+---
+
 <p align="center">
   <img src="assets/banner.svg" alt="beads-superpowers - Process discipline and persistent memory for AI coding agents" width="100%" />
 </p>
@@ -61,7 +78,7 @@ Every agent gets all the skills. They differ in how your tasks and lessons reach
 
 ## Try it
 
-Sessions start in **ad-hoc mode (`off`)** by default so casual questions do not trigger formal skills or write to `.beads/`. Say `"workflow on"` when you want full skill enforcement (or invoke any single skill by name, e.g. `/beads-superpowers:brainstorming`), then start with `getting-up-to-speed`. On Claude Code, that is:
+Start each session with `getting-up-to-speed`. On Claude Code, that is:
 
 ```text
 /beads-superpowers:getting-up-to-speed
@@ -139,7 +156,6 @@ For larger work, the agent stops for you at five points. [Build a feature](docs/
 |---|---|
 | Change something small | [Make a small change](docs/guides/make-a-small-change.md) |
 | Build something new | [Build a feature](docs/guides/build-a-feature.md) |
-| Follow a full multi-session build | [End-to-End Walkthrough (Virtual Beads UI)](docs/guides/walkthrough.md) |
 | Know why a session went badly | [Find what went wrong](docs/guides/find-what-went-wrong.md) |
 | Move to a newer bd | [Upgrade the task database](docs/guides/upgrade.md) |
 | See my tasks on every machine | [Share one database](docs/guides/share-one-database.md) |
