@@ -55,6 +55,20 @@ To remove it: `bd forget staging-config`.
 
 To search the titles of your notes: `bd search "queue" --status all`.
 
+## Anatomy of the Beads database
+
+Five distinct record kinds live inside `.beads/` (backed by embedded Dolt and synced separately from git branches via `bd dolt push` / `pull`):
+
+| Record kind | How it is stored | Appears in `bd ready`? | Typical writer |
+|---|---|---|---|
+| **1. Work beads** | Issues (`epic`, `feature`, `task`, `bug`, `chore`, `spike`, `story`, `milestone`) with status, priority (`P0`-`P4`), assignee, description, notes, and close reason | Yes, when `open` with zero open blockers | You, `brainstorming`, `stress-test`, SDD / `executing-plans`, `systematic-debugging`, `document-release` |
+| **2. Dependency edges** | Typed links: blocking (`blocks`, `parent-child`) and informational (`discovered-from`, `related`, `supersedes`) | Controls Ready vs. Blocked automatically | `bd import`, `bd batch`, `bd dep add` |
+| **3. Persistent memories** | Key-value notes via `bd remember` (raw or curated with `@type=... @salience=1..5`) | No (`bd memories` / session-start hook) | Capture gates, `memory-curator` |
+| **4. Deferred knowledge-beads** | Type `decision` or `research`, label `kb` + topic labels, `--defer 2099-01-01` | No (hidden from `bd ready`; queried by label or keyword) | Capture gates (ADRs), `research-driven-development`, `memory-curator` |
+| **5. Session handoff pointers** | `continuation-<date>-<topic>` memory paired with `.internal/handoff/*.md` | No (injected at workflow-`on` start; archived by `getting-up-to-speed`) | `session-handoff` (human-invoked only) |
+
+To watch all five record kinds evolve turn by turn across a multi-session build, see the [End-to-End Walkthrough](../guides/walkthrough.md).
+
 ## Good to know
 
 - **Never store a password or a key.** `bd forget` removes a memory from the list, and its history still holds it.

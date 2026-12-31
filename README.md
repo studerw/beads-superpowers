@@ -61,7 +61,7 @@ Every agent gets all the skills. They differ in how your tasks and lessons reach
 
 ## Try it
 
-Start each session with `getting-up-to-speed`. On Claude Code, that is:
+Sessions start in **ad-hoc mode (`off`)** by default so casual questions do not trigger formal skills or write to `.beads/`. Say `"workflow on"` when you want full skill enforcement (or invoke any single skill by name, e.g. `/beads-superpowers:brainstorming`), then start with `getting-up-to-speed`. On Claude Code, that is:
 
 ```text
 /beads-superpowers:getting-up-to-speed
@@ -139,6 +139,7 @@ For larger work, the agent stops for you at five points. [Build a feature](docs/
 |---|---|
 | Change something small | [Make a small change](docs/guides/make-a-small-change.md) |
 | Build something new | [Build a feature](docs/guides/build-a-feature.md) |
+| Follow a full multi-session build | [End-to-End Walkthrough (Virtual Beads UI)](docs/guides/walkthrough.md) |
 | Know why a session went badly | [Find what went wrong](docs/guides/find-what-went-wrong.md) |
 | Move to a newer bd | [Upgrade the task database](docs/guides/upgrade.md) |
 | See my tasks on every machine | [Share one database](docs/guides/share-one-database.md) |

@@ -21,6 +21,7 @@ beads-superpowers makes your coding agent work like a careful engineer. It agree
 | You want to | Read |
 |---|---|
 | Build something new | [Build a feature](guides/build-a-feature.md) |
+| Follow a full multi-session build | [End-to-End Walkthrough](guides/walkthrough.md) |
 | Know why a session went badly | [Find what went wrong](guides/find-what-went-wrong.md) |
 | Move to a newer bd | [Upgrade the task database](guides/upgrade.md) |
 | See your tasks on every machine | [Share one database](guides/share-one-database.md) |

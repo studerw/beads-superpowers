@@ -10,6 +10,24 @@ You can use beads-superpowers without changing a setting. This page lists what y
 
 ![What you say in the chat applies to this request and wins. Your instruction file applies to every session, project settings to this project, and shell variables to this machine](../assets/reference/settings.svg)
 
+## Workflow mode (`off` by default)
+
+Sessions start in **ad-hoc mode (`off`)** by default so casual questions and quick chats do not trigger formal skills or write to `.beads/`. In `off` mode, `hooks/session-start` emits a short ad-hoc directive and makes zero `bd` calls. The security rules stay active in both modes.
+
+Mode is resolved in this order on every session start:
+
+1. `BEADS_WORKFLOW=on|off` environment variable (overrides for one terminal or process).
+2. `<checkout-root>/.beads-workflow` (untracked per-machine file containing `on` or `off`).
+3. `<main-checkout-root>/.beads-workflow` when inside a linked git worktree (unless the worktree writes its own `.beads-workflow`).
+4. `${XDG_CONFIG_HOME:-~/.config}/beads-superpowers/workflow` (personal default across all repos).
+5. Fallback default: `off`.
+
+Mid-session toggles:
+
+- Say **`"workflow on"`** to write `on` to `.beads-workflow` at the checkout or worktree root (refusing symlinks and adding `.beads-workflow` to `git rev-parse --git-path info/exclude` if unignored), load `using-superpowers`, and run `bd ready -n 10`.
+- Say **`"workflow off"`** to write `off` to `.beads-workflow` and stop auto-invoking workflow skills and writing beads immediately (run `/clear` or start a new session to clear earlier bootstrap context).
+- Invoke any skill by name while `off` (e.g. `/brainstorming` or `/beads-superpowers:stress-test`) to run that skill for that request only without changing `.beads-workflow`.
+
 ## Your own rules
 
 Tell the agent once in the chat, or write it in your instruction file to make it last. That is `CLAUDE.md` for Claude Code, and `AGENTS.md` for most other agents. Your rules win over the skills.
@@ -46,6 +64,7 @@ Set these before your agent starts.
 
 | Name | Default | What it does |
 |---|---|---|
+| `BEADS_WORKFLOW` | `off` (unless set in file) | Forces workflow mode `on` or `off` for one session without editing `.beads-workflow` |
 | `VISUAL`, or `EDITOR` | None | The editor that opens a spec or a plan for you |
 | `CLAUDE_PROJECT_DIR` | Set by Claude Code | Where your project is. Set it if [your home folder is a git repository](problems-and-fixes.md#c-tasks-or-memories-are-missing) |
 | `BSP_MEM_NUDGE_AT` | 150 | How many memories you can have before the agent hears that they need a tidy |
@@ -71,6 +90,7 @@ bd counts which of its commands you run, without your tasks or your name. `bd me
 | `.internal/sdd/`, `.internal/brainstorm/` | Working files, and mockups | No |
 | `docs/decisions/` | Decisions that you asked it to record | Yes |
 | `.worktrees/` | Extra copies of your project | No |
+| `.beads-workflow` | Local workflow mode (`on` or `off`) | No (gitignored) |
 | `.beads/` | Your tasks and memories | Yes. bd leaves the database itself out |
 | `~/.beads-recovery/` | Backups of your tasks | Outside your project |
 | `~/.beads-superpowers/` | Reports on sessions that went wrong | Outside your project |
