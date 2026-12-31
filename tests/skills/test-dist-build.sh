@@ -60,7 +60,7 @@ mkdir -p "$T/d/bin" "$T/d/home" "$T/d/proj/.beads" && g archive dist | tar -xf -
 printf '%s\n' '{' '  "lesson-a": "@type=x @salience=5 it is here"' '}' > "$T/d/bin/mem.json"
 # shellcheck disable=SC2016  # the stand-in for bd expands these itself
 printf '%s\n' '#!/bin/sh' 'case "$1" in memories) cat "${0%/*}/mem.json" ;; esac' > "$T/d/bin/bd"; chmod +x "$T/d/bin/bd"
-got="$(cd "$T/d/proj" && env -u CLAUDE_PROJECT_DIR -u CURSOR_PROJECT_DIR PATH="$T/d/bin:/usr/bin:/bin" HOME="$T/d/home" XDG_RUNTIME_DIR="$T/d" \
+got="$(cd "$T/d/proj" && env -u CLAUDE_PROJECT_DIR -u CURSOR_PROJECT_DIR BEADS_WORKFLOW=on PATH="$T/d/bin:/usr/bin:/bin" HOME="$T/d/home" XDG_RUNTIME_DIR="$T/d" \
   bash "$T/d/hooks/session-start" --emit-plain < /dev/null | grep -A1 '^### lesson-a')"
 is "the shipped hook shows a plain memory" "$got" "### lesson-a
 > it is here"
