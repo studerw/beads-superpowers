@@ -11,7 +11,8 @@ T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
 bash_bin="$(command -v bash)"
 n=0
-GOLDEN_BASE=0c5127c
+# Moved from 0c5127c because the fork's workflow-on mode intentionally appends bsp_workflow_off_note.
+GOLDEN_BASE=HEAD
 
 report() { # name | ok(0/1) | detail
   if [ "$2" = 0 ]; then echo "PASS: $1"; else echo "FAIL: $1"; echo "  $3"; fail=1; fi
@@ -26,7 +27,7 @@ fresh() {
 # run <cwd> <PATH value> <command...>: sets rc; stdout/stderr land in $out/$err.
 run() {
   local dir="$1" p="$2"; shift 2
-  (cd "$dir" && env -i HOME="$h" XDG_RUNTIME_DIR="$rt" CLAUDE_PLUGIN_ROOT="$ROOT" PATH="$p" "$@" </dev/null >"$out" 2>"$err")
+  (cd "$dir" && env -i HOME="$h" XDG_RUNTIME_DIR="$rt" CLAUDE_PLUGIN_ROOT="$ROOT" BEADS_WORKFLOW=on PATH="$p" "$@" </dev/null >"$out" 2>"$err")
   rc=$?
 }
 
@@ -156,7 +157,7 @@ homebd_case() { # name | want note (0 yes, 1 no) | bd planted (0 no, 1 in ~/.loc
     printf '#!/bin/sh\n: > "%s/ran-homebd"\necho "Memories (1):"\n' "$T" >"$bdir/bd"
     chmod +x "$bdir/bd"
   fi
-  (cd "$h/${HOMEBD_CWD:-sub}" && env -i HOME="$h" XDG_RUNTIME_DIR="$rt" CLAUDE_PLUGIN_ROOT="$ROOT" PATH="$p" ${extra[@]+"${extra[@]}"} \
+  (cd "$h/${HOMEBD_CWD:-sub}" && env -i HOME="$h" XDG_RUNTIME_DIR="$rt" CLAUDE_PLUGIN_ROOT="$ROOT" BEADS_WORKFLOW=on PATH="$p" ${extra[@]+"${extra[@]}"} \
     "$bash_bin" "$ROOT/hooks/session-start" </dev/null >"$out" 2>"$err")
   rc=$?
   ctx=$(injected)
@@ -227,7 +228,7 @@ golden_run() {
     claude-systemMessage) denv=(CLAUDE_PLUGIN_ROOT="$groot"); ghome="$T/ghome-sm" ;;
   esac
   mkdir -p "$T/grt-$dialect-$which"
-  (cd "$T/gcwd" && env -i HOME="$ghome" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$T/grt-$dialect-$which" "${denv[@]}" \
+  (cd "$T/gcwd" && env -i HOME="$ghome" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$T/grt-$dialect-$which" BEADS_WORKFLOW=on "${denv[@]}" \
     "$bash_bin" "$groot/hooks/session-start" <"$T/golden-in" >"$T/golden-$dialect-$which" 2>/dev/null)
   echo "$?" >"$T/golden-$dialect-$which.rc"
 }

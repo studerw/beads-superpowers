@@ -5,6 +5,7 @@
 # fixed consent notice (never bd's own stderr), instead of silently injecting
 # nothing and letting the agent follow the refusal's BD_ALLOW_MIGRATE hint.
 set -euo pipefail
+export BEADS_WORKFLOW=on
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HOOK="$ROOT/hooks/session-start"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

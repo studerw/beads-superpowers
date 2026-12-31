@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+process.env.BEADS_WORKFLOW = "on"
 // test-opencode-injection.mjs — hermetic plugin test (ADR-0039 + bead beads-superpowers-avji.3).
 //
 // The plugin (.opencode/plugins/beads-superpowers.js) resolves everything

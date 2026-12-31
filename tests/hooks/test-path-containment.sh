@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export BEADS_WORKFLOW=on
 # test-path-containment.sh — one table of PATH-entry rows, run against every
 # place that cleans PATH before running a tool: the launcher's bash walk
 # (hooks/run-hook.cmd), hooks/session-start's PATH clean-up (bd, sed and every
@@ -213,7 +214,7 @@ row_run() {
   local -a extra=()
   if [ -n "$x" ]; then read -r -a extra <<<"$x"; fi
   n=$((n + 1)); mkdir -p "$TMP/rt$n"
-  out=$(cd "$dir" && env -i HOME="$H" XDG_RUNTIME_DIR="$TMP/rt$n" PWD="$pw" PATH="$e:$OUT:/usr/bin:/bin" \
+  out=$(cd "$dir" && env -i HOME="$H" XDG_RUNTIME_DIR="$TMP/rt$n" PWD="$pw" BEADS_WORKFLOW=on PATH="$e:$OUT:/usr/bin:/bin" \
     ${extra[@]+"${extra[@]}"} "$@" </dev/null 2>/dev/null); rc=$?
   got=$(norm "$(markers)")
 }

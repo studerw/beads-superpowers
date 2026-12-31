@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export BEADS_WORKFLOW=on
 # Anti-fork guard for .hermes-plugin/__init__.py.
 #
 # WHAT THIS PROVES AND WHAT IT DOES NOT:

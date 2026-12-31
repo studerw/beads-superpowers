@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # tests/hooks/test-dedup-marker.sh
 set -euo pipefail
+export BEADS_WORKFLOW=on
 HOOK="$(cd "$(dirname "$0")/../.." && pwd)/hooks/session-start"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin" "$TMP/run" "$TMP/home"
@@ -98,7 +99,7 @@ done
 for uid_env in "UID=/../../x EUID=" "UID=/../../x EUID=/../../x"; do
   rm -rf "$TMP/uidbase"; mkdir -p "$TMP/uidbase/rt"
   # shellcheck disable=SC2086 # uid_env is two assignments, split on purpose
-  env -i HOME="$TMP/home" XDG_RUNTIME_DIR="$TMP/uidbase/rt" CLAUDE_PLUGIN_ROOT=x PATH="$TMP/noid-bin" $uid_env \
+  env -i HOME="$TMP/home" XDG_RUNTIME_DIR="$TMP/uidbase/rt" CLAUDE_PLUGIN_ROOT=x BEADS_WORKFLOW=on PATH="$TMP/noid-bin" $uid_env \
     "$BASH" "$HOOK" </dev/null >"$TMP/uid-out" 2>/dev/null \
     || { echo "FAIL: hook failed with $uid_env and no id"; hard=1; }
   outside=$(cd "$TMP/uidbase" && find . -mindepth 1 -maxdepth 1 ! -name rt)
@@ -133,11 +134,11 @@ for t in cat mkdir find id chmod touch; do
   ln -s "$t_path" "$TMP/nosed-bin/$t"
 done
 printf '{"session_id":"sess-nosed","source":"startup"}' \
-  | env -i HOME="$TMP/home" XDG_RUNTIME_DIR="$TMP/nosedrt" CLAUDE_PLUGIN_ROOT=x PATH="$TMP/nosed-bin" \
+  | env -i HOME="$TMP/home" XDG_RUNTIME_DIR="$TMP/nosedrt" CLAUDE_PLUGIN_ROOT=x BEADS_WORKFLOW=on PATH="$TMP/nosed-bin" \
     "$BASH" "$HOOK" >"$TMP/nosed-out1" 2>/dev/null \
   || { echo "FAIL: no-sed startup run failed"; hard=1; }
 printf '{"session_id":"sess-nosed","source":"clear"}' \
-  | env -i HOME="$TMP/home" XDG_RUNTIME_DIR="$TMP/nosedrt" CLAUDE_PLUGIN_ROOT=x PATH="$TMP/nosed-bin" \
+  | env -i HOME="$TMP/home" XDG_RUNTIME_DIR="$TMP/nosedrt" CLAUDE_PLUGIN_ROOT=x BEADS_WORKFLOW=on PATH="$TMP/nosed-bin" \
     "$BASH" "$HOOK" >"$TMP/nosed-out2" 2>/dev/null \
   || { echo "FAIL: no-sed clear run failed"; hard=1; }
 envelope_ok "$TMP/nosed-out1" || { echo "FAIL: no-sed startup run did not inject"; hard=1; }

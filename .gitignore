@@ -69,6 +69,7 @@ skills-lock.json
 
 # Beads workspace — infrastructure for plugin USERS, not tracked here
 .beads/
+.beads-workflow
 issues.jsonl
 
 # cache

@@ -90,7 +90,7 @@ run() {
   [ "${1:-}" = "--" ] && shift
   local d="$TMP/c/$id"
   ( cd "$dir" && printf '{"session_id":"bpd-%s","source":"startup"}' "$id" \
-      | env -i HOME="$(H "$id")" PATH="$TMP/bin:$PATH" BSP_FIXTURES="$TMP/fixtures" \
+      | env -i HOME="$(H "$id")" PATH="$TMP/bin:$PATH" BSP_FIXTURES="$TMP/fixtures" BEADS_WORKFLOW=on \
           XDG_RUNTIME_DIR="$TMP/run" "${envs[@]+"${envs[@]}"}" bash "$HOOK" "$@" \
           >"$d/out" 2>"$d/err" ); echo $? >"$d/rc"
 }

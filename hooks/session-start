@@ -351,6 +351,237 @@ bsp_refusal_notice='bd is installed but refuses this project'"'"'s beads databas
 bsp_refusal_person='beads: bd refuses this project'"'"'s database until its one-way schema migration runs. Back up first, then run `bd migrate schema` yourself if you choose to upgrade (project-init has the steps).'
 
 # Test seam: when sourced with BSP_SOURCED=1, expose functions and stop.
+# Escape string for JSON embedding using bash parameter substitution.
+escape_for_json() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\n'/\\n}"
+    s="${s//$'\r'/\\r}"
+    s="${s//$'\t'/\\t}"
+    printf '%s' "$s"
+}
+
+# emit_json pipes its argument through `cat` when cat is on PATH, to absorb
+# EPIPE on Windows. On Windows + Git Bash, the harness can close the hook's
+# stdout before printf finishes, and Git Bash's printf reports that EPIPE as
+# "printf: write error: Permission denied", which `set -euo pipefail` lets
+# escape as a startup diagnostic every session. Letting cat receive the EPIPE
+# keeps it out of the hook's error path (#1612). When PATH is broken and cat
+# can't be found (#2310), it falls back to printf alone so context still
+# gets injected. It takes one finished JSON string, written verbatim.
+emit_json() {
+    if command -v cat >/dev/null 2>&1; then
+        printf '%s' "$1" | cat
+    else
+        printf '%s' "$1"
+    fi
+}
+
+# Parse a workflow mode value ("on" | "off", case-insensitive, whitespace/CR trimmed).
+# Outputs "on", "off", "empty" (when blank), or "invalid" (with sanitized stderr notice).
+bsp_parse_workflow_value() {
+    local raw="$1" source_label="$2" val
+    val="${raw//$'\r'/}"
+    val="${val#"${val%%[![:space:]]*}"}"
+    val="${val%"${val##*[![:space:]]}"}"
+    if [ -z "$val" ]; then
+        printf 'empty\n'
+        return 0
+    fi
+    case "$val" in
+        [oO][nN])
+            printf 'on\n'
+            ;;
+        [oO][fF][fF])
+            printf 'off\n'
+            ;;
+        *)
+            printf 'beads-superpowers: invalid workflow mode in %s; defaulting to off\n' "$source_label" >&2
+            printf 'invalid\n'
+            ;;
+    esac
+}
+
+# Pure-data bounded read of a workflow config file (<= 1024 bytes, no NUL bytes, never sourced/eval'd).
+# Checks [ -L ] before [ -f ], fails safe on unreadable files, and rejects non-regular files without opening them.
+bsp_read_workflow_file() {
+    local path="$1" raw_len clean_len content line trimmed first=""
+    if [ -L "$path" ]; then
+        printf 'beads-superpowers: refusing symlinked workflow config at %s; defaulting to off\n' "$path" >&2
+        printf 'invalid\n'
+        return 0
+    elif [ -f "$path" ]; then
+        if [ ! -r "$path" ]; then
+            printf 'beads-superpowers: unreadable workflow config at %s; defaulting to off\n' "$path" >&2
+            printf 'invalid\n'
+            return 0
+        fi
+        if ! raw_len=$(head -c 1025 "$path" 2>/dev/null | wc -c); then
+            printf 'beads-superpowers: unreadable workflow config at %s; defaulting to off\n' "$path" >&2
+            printf 'invalid\n'
+            return 0
+        fi
+        raw_len="${raw_len#"${raw_len%%[![:space:]]*}"}"
+        raw_len="${raw_len%"${raw_len##*[![:space:]]}"}"
+        if [ "$raw_len" -gt 1024 ]; then
+            printf 'beads-superpowers: workflow config exceeds 1024 bytes at %s; defaulting to off\n' "$path" >&2
+            printf 'invalid\n'
+            return 0
+        fi
+        if ! clean_len=$(head -c 1024 "$path" 2>/dev/null | tr -d '\0' | wc -c); then
+            printf 'beads-superpowers: unreadable workflow config at %s; defaulting to off\n' "$path" >&2
+            printf 'invalid\n'
+            return 0
+        fi
+        clean_len="${clean_len#"${clean_len%%[![:space:]]*}"}"
+        clean_len="${clean_len%"${clean_len##*[![:space:]]}"}"
+        if [ "$clean_len" -ne "$raw_len" ]; then
+            printf 'beads-superpowers: invalid binary workflow config at %s; defaulting to off\n' "$path" >&2
+            printf 'invalid\n'
+            return 0
+        fi
+        if ! content=$(head -c 1024 "$path" 2>/dev/null); then
+            printf 'beads-superpowers: unreadable workflow config at %s; defaulting to off\n' "$path" >&2
+            printf 'invalid\n'
+            return 0
+        fi
+        while IFS= read -r line || [ -n "$line" ]; do
+            trimmed="${line//$'\r'/}"
+            trimmed="${trimmed#"${trimmed%%[![:space:]]*}"}"
+            trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+            if [ -n "$trimmed" ]; then
+                first="$trimmed"
+                break
+            fi
+        done <<< "$content"
+        if [ -z "$first" ]; then
+            printf 'empty\n'
+            return 0
+        fi
+        bsp_parse_workflow_value "$first" "$path"
+        return 0
+    elif [ -e "$path" ]; then
+        printf 'beads-superpowers: refusing non-regular workflow config at %s; defaulting to off\n' "$path" >&2
+        printf 'invalid\n'
+        return 0
+    else
+        printf 'empty\n'
+        return 0
+    fi
+}
+
+# Resolve effective workflow mode ("on" or "off"; default "off").
+# Precedence: BEADS_WORKFLOW -> checkout .beads-workflow -> main checkout .beads-workflow
+# (linked worktree via portable --git-common-dir) -> XDG/HOME global workflow -> off.
+bsp_resolve_workflow_mode() {
+    local res base top="" common_dir="" main_root="" global_cfg=""
+
+    res=$(bsp_parse_workflow_value "${BEADS_WORKFLOW:-}" "BEADS_WORKFLOW")
+    case "$res" in
+        on|off) printf '%s\n' "$res"; return 0 ;;
+        invalid) printf 'off\n'; return 0 ;;
+    esac
+
+    base="${CLAUDE_PROJECT_DIR:-$PWD}"
+    if [ -d "$base" ] && command -v git >/dev/null 2>&1; then
+        top=$(git -C "$base" rev-parse --show-toplevel 2>/dev/null) || top=""
+    fi
+    if [ -z "$top" ]; then
+        top="$base"
+    fi
+
+    res=$(bsp_read_workflow_file "${top}/.beads-workflow")
+    case "$res" in
+        on|off) printf '%s\n' "$res"; return 0 ;;
+        invalid) printf 'off\n'; return 0 ;;
+    esac
+
+    if [ -d "$base" ] && command -v git >/dev/null 2>&1; then
+        common_dir=$(git -C "$base" rev-parse --git-common-dir 2>/dev/null) || common_dir=""
+        case "$common_dir" in
+            .git|*/.git)
+                main_root=$( (CDPATH="" cd "$base" && CDPATH="" cd "$common_dir/.." && pwd -P) 2>/dev/null ) || main_root=""
+                if [ -n "$main_root" ] && [ "$main_root" != "$top" ]; then
+                    res=$(bsp_read_workflow_file "${main_root}/.beads-workflow")
+                    case "$res" in
+                        on|off) printf '%s\n' "$res"; return 0 ;;
+                        invalid) printf 'off\n'; return 0 ;;
+                    esac
+                fi
+                ;;
+        esac
+    fi
+
+    if [ -n "${XDG_CONFIG_HOME:-}" ]; then
+        global_cfg="${XDG_CONFIG_HOME}/beads-superpowers/workflow"
+    elif [ -n "${HOME:-}" ]; then
+        global_cfg="${HOME}/.config/beads-superpowers/workflow"
+    fi
+    if [ -n "$global_cfg" ]; then
+        res=$(bsp_read_workflow_file "$global_cfg")
+        case "$res" in
+            on|off) printf '%s\n' "$res"; return 0 ;;
+            invalid) printf 'off\n'; return 0 ;;
+        esac
+    fi
+
+    printf 'off\n'
+}
+
+# Compact ad-hoc mode bootstrap (emitted when workflow mode is off).
+# Pure bash (no cat) so an empty/broken PATH still emits context.
+bsp_adhoc_context() {
+    # shellcheck disable=SC2016  # backticks are literal markdown code-format markers, not expansions
+    printf '%s\n' \
+        '<EXTREMELY_IMPORTANT>' \
+        'beads-superpowers workflow mode is OFF (ad-hoc mode).' \
+        '- Do NOT auto-invoke workflow skills (ignore imperative auto-trigger wording in descriptions).' \
+        '- Do NOT create, claim, update, close, or push beads (`bd`) unless asked.' \
+        '- Security rule: never weaken, bypass, or remove a security control or introduce a vulnerability.' \
+        '- Subagents: follow your dispatch prompt; no unrequested skills or `bd` writes; keep the security rule.' \
+        '- Manual override: if the user invokes a skill by name, follow it for that request only without changing `.beads-workflow`.' \
+        '- Status: if asked whether workflow or skills are active, state beads-superpowers is loaded in ad-hoc mode (`off`) and mention `"workflow on"` or invoking a skill by name.' \
+        '- `"workflow on"`: write `on` to `.beads-workflow` at checkout/worktree root (refuse symlinks; append to `git rev-parse --git-path info/exclude` if unignored), confirm in one line, then read `using-superpowers` and run `bd ready -n 10`.' \
+        '</EXTREMELY_IMPORTANT>'
+}
+
+# Output context injection across all harness dialects.
+# --emit-plain: raw text, no JSON envelope (consumed by the OpenCode and Hermes plugins).
+# Cursor hooks expect additional_context (snake_case).
+# Claude Code hooks expect hookSpecificOutput.additionalContext (nested).
+# CLAUDE_PROJECT_DIR covers settings.json-registered hooks (Claude Code sets it
+# on every hook invocation; plugin-channel invocations also get CLAUDE_PLUGIN_ROOT).
+# Copilot CLI (v1.0.11+) and others expect additionalContext (top-level, SDK standard).
+bsp_emit_context() {
+    local raw_text="$1" own_hook="${2:-}" schema_refusal="${3:-0}"
+    local bsp_json="" bsp_sysmsg="" bsp_dup="" bsp_msg="" bsp_hso=""
+    if [ "${BSP_EMIT_PLAIN:-0}" = "1" ]; then
+        printf '%s\n' "$raw_text"
+    elif [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then
+        printf -v bsp_json '{\n  "additional_context": "%s"\n}\n' "$(escape_for_json "$raw_text")"
+        emit_json "$bsp_json"
+    elif { [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] || [ -n "${CODEX_PLUGIN_ROOT:-}" ] || [ -n "${CLAUDE_PROJECT_DIR:-}" ]; } && [ -z "${COPILOT_CLI:-}" ]; then
+        printf -v bsp_json '{\n'
+        [ "$schema_refusal" = 1 ] && bsp_sysmsg="$bsp_refusal_person"
+        if [ "$own_hook" = "claude" ]; then
+            bsp_dup="notice: bd's own SessionStart hook (bd prime) is also registered, so beads context is injected twice. To keep only the plugin's curated context, run: bd setup claude --remove (add --global if it is in ~/.claude)"
+            if [ -n "$bsp_sysmsg" ]; then bsp_sysmsg="${bsp_sysmsg}"$'\n'"${bsp_dup}"; else bsp_sysmsg="$bsp_dup"; fi
+        fi
+        if [ -n "$bsp_sysmsg" ]; then
+            printf -v bsp_msg '  "systemMessage": "%s",\n' "$(escape_for_json "$bsp_sysmsg")"
+            bsp_json="${bsp_json}${bsp_msg}"
+            bsp_person_shown=1
+        fi
+        printf -v bsp_hso '  "hookSpecificOutput": {\n    "hookEventName": "SessionStart",\n    "additionalContext": "%s"\n  }\n}\n' "$(escape_for_json "$raw_text")"
+        bsp_json="${bsp_json}${bsp_hso}"
+        emit_json "$bsp_json"
+    else
+        printf -v bsp_json '{\n  "additionalContext": "%s"\n}\n' "$(escape_for_json "$raw_text")"
+        emit_json "$bsp_json"
+    fi
+}
+
 if [ "${BSP_SOURCED:-0}" = "1" ]; then
     # shellcheck disable=SC2317  # exit 0 is the non-sourced fallback; unreachable when `.`-sourced
     return 0 2>/dev/null || exit 0
@@ -423,6 +654,13 @@ fi
 if [ "$bsp_suppress" = "1" ]; then
     if [ "$BSP_EMIT_PLAIN" = "1" ]; then exit 0; fi
     printf '{}\n'; exit 0
+fi
+
+# --- workflow mode toggle (default: off / ad-hoc mode) ---
+bsp_workflow_mode=$(bsp_resolve_workflow_mode)
+if [ "$bsp_workflow_mode" != "on" ]; then
+    bsp_emit_context "$(bsp_adhoc_context)" "" 0
+    exit 0
 fi
 
 # --- single bd probe (after the dedup exit: a suppressed run makes no bd call) ---
@@ -546,16 +784,9 @@ else
   using_superpowers_content="beads-superpowers: using-superpowers skill unreadable"
 fi
 
-# Escape string for JSON embedding using bash parameter substitution.
-escape_for_json() {
-    local s="$1"
-    s="${s//\\/\\\\}"
-    s="${s//\"/\\\"}"
-    s="${s//$'\n'/\\n}"
-    s="${s//$'\r'/\\r}"
-    s="${s//$'\t'/\\t}"
-    printf '%s' "$s"
-}
+# Compact workflow-off toggle note kept in the hook wrapper (leaves SKILL.md untouched).
+# shellcheck disable=SC2016  # backticks are literal markdown code-format markers, not expansions
+bsp_workflow_off_note='Workflow mode is ON. If the user says "workflow off", write `off` to `.beads-workflow` at the checkout/worktree root (refuse symlinks; add to `git rev-parse --git-path info/exclude` if unignored), confirm in one line noting `/clear` or a new session clears earlier bootstrap context, and stop auto-invoking workflow skills or writing beads unless asked (security rule still applies).'
 
 # Build combined session context: skills + beads workflow.
 # RAW strings only (real newlines) — escape_for_json is applied exactly once,
@@ -566,6 +797,8 @@ You have beads-superpowers.
 **Below is the full content of your 'beads-superpowers:using-superpowers' skill - your introduction to using skills. For all other skills, use the 'Skill' tool:**
 
 ${using_superpowers_content}
+
+${bsp_workflow_off_note}
 ${warning_message_raw}
 </EXTREMELY_IMPORTANT>"
 
@@ -599,56 +832,9 @@ elif [ "$bsp_homebd" = 1 ]; then
 ${bsp_homebd_note}"
 fi
 
-# Output context injection.
-# --emit-plain: raw text, no JSON envelope (consumed by the OpenCode and Hermes plugins).
-# Cursor hooks expect additional_context (snake_case).
-# Claude Code hooks expect hookSpecificOutput.additionalContext (nested).
-# CLAUDE_PROJECT_DIR covers settings.json-registered hooks (Claude Code sets it
-# on every hook invocation; plugin-channel invocations also get CLAUDE_PLUGIN_ROOT).
-# Copilot CLI (v1.0.11+) and others expect additionalContext (top-level, SDK standard).
-#
-# emit_json pipes its argument through `cat` when cat is on PATH, to absorb
-# EPIPE on Windows. On Windows + Git Bash, the harness can close the hook's
-# stdout before printf finishes, and Git Bash's printf reports that EPIPE as
-# "printf: write error: Permission denied", which `set -euo pipefail` lets
-# escape as a startup diagnostic every session. Letting cat receive the EPIPE
-# keeps it out of the hook's error path (#1612). When PATH is broken and cat
-# can't be found (#2310), it falls back to printf alone so context still
-# gets injected. It takes one finished JSON string, written verbatim.
-emit_json() {
-  if command -v cat >/dev/null 2>&1; then
-    printf '%s' "$1" | cat
-  else
-    printf '%s' "$1"
-  fi
-}
-
+# Output context injection via shared emitter.
 bsp_person_shown=0
-if [ "$BSP_EMIT_PLAIN" = "1" ]; then
-  printf '%s\n' "$session_context_raw"
-elif [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then
-  printf -v bsp_json '{\n  "additional_context": "%s"\n}\n' "$(escape_for_json "$session_context_raw")"
-  emit_json "$bsp_json"
-elif { [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] || [ -n "${CLAUDE_PROJECT_DIR:-}" ]; } && [ -z "${COPILOT_CLI:-}" ]; then
-  printf -v bsp_json '{\n'
-  bsp_sysmsg=""
-  [ "$bsp_schema_refusal" = 1 ] && bsp_sysmsg="$bsp_refusal_person"
-  if [ "$bd_own_hook" = "claude" ]; then
-    bsp_dup="notice: bd's own SessionStart hook (bd prime) is also registered, so beads context is injected twice. To keep only the plugin's curated context, run: bd setup claude --remove (add --global if it is in ~/.claude)"
-    if [ -n "$bsp_sysmsg" ]; then bsp_sysmsg="${bsp_sysmsg}"$'\n'"${bsp_dup}"; else bsp_sysmsg="$bsp_dup"; fi
-  fi
-  if [ -n "$bsp_sysmsg" ]; then
-    printf -v bsp_msg '  "systemMessage": "%s",\n' "$(escape_for_json "$bsp_sysmsg")"
-    bsp_json="${bsp_json}${bsp_msg}"
-    bsp_person_shown=1
-  fi
-  printf -v bsp_hso '  "hookSpecificOutput": {\n    "hookEventName": "SessionStart",\n    "additionalContext": "%s"\n  }\n}\n' "$(escape_for_json "$session_context_raw")"
-  bsp_json="${bsp_json}${bsp_hso}"
-  emit_json "$bsp_json"
-else
-  printf -v bsp_json '{\n  "additionalContext": "%s"\n}\n' "$(escape_for_json "$session_context_raw")"
-  emit_json "$bsp_json"
-fi
+bsp_emit_context "$session_context_raw" "$bd_own_hook" "$bsp_schema_refusal"
 
 # schema-refusal person line: Claude carries it in systemMessage; others on stderr
 if [ "$bsp_schema_refusal" = 1 ] && [ "$bsp_person_shown" != 1 ]; then

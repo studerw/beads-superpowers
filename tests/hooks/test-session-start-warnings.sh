@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+export BEADS_WORKFLOW=on
 HOOK="$(cd "$(dirname "$0")/../.." && pwd)/hooks/session-start"
 fail=0
 # Isolated runtime dir + distinct session_id per case: Task 3's event-scoped dedup

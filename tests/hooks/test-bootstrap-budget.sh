@@ -4,6 +4,7 @@
 # deliberately OUT of budget — they are environment-sized and dedup-guarded.
 # Do not "fix" this test to measure the full injection; that makes it flaky.
 set -euo pipefail
+export BEADS_WORKFLOW=on
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HOOK="$ROOT/hooks/session-start"
 SKILL="$ROOT/skills/using-superpowers/SKILL.md"

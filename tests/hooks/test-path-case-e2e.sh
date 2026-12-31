@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export BEADS_WORKFLOW=on
 # test-path-case-e2e.sh — end to end, on a case-insensitive filesystem (the
 # macOS APFS default): a project's planted bash, bd and sed never run through
 # the real launcher, session-start or either plugin when the cwd ($PWD), a
@@ -65,7 +66,7 @@ run() {
   n=$((n + 1))
   mkdir -p "$E/xdg$n"
   rm -f "${MK:?}"/*
-  out=$(cd "$TRUE" && env -i HOME="$E/home" XDG_RUNTIME_DIR="$E/xdg$n" PWD="$pw" PATH="$e:/usr/bin:/bin" \
+  out=$(cd "$TRUE" && env -i HOME="$E/home" XDG_RUNTIME_DIR="$E/xdg$n" PWD="$pw" BEADS_WORKFLOW=on PATH="$e:/usr/bin:/bin" \
     ${extra[@]+"${extra[@]}"} "$@" </dev/null 2>/dev/null)
   got=$(cd "$MK" && printf '%s ' *)
   if [ "$got" = "* " ] && [[ "$out" == *"Production-Grade Doctrine"* ]]; then

@@ -486,7 +486,7 @@ done
 # injected.
 hh="$TMP/ab-home"; mkdir -p "$hh/rt"
 # shellcheck disable=SC2016 # $0 is expanded by the inner shell
-out=$(cd "$AB" && env -i HOME="$hh" XDG_RUNTIME_DIR="$hh/rt" PWD="$AB" CLAUDE_PLUGIN_ROOT="$ROOT" PATH="$AB/sub:/usr/bin:/bin" /bin/sh -c '"$0" session-start' "$ROOT/hooks/run-hook.cmd" </dev/null 2>/dev/null); rc=$?
+out=$(cd "$AB" && env -i HOME="$hh" XDG_RUNTIME_DIR="$hh/rt" PWD="$AB" CLAUDE_PLUGIN_ROOT="$ROOT" BEADS_WORKFLOW=on PATH="$AB/sub:/usr/bin:/bin" /bin/sh -c '"$0" session-start' "$ROOT/hooks/run-hook.cmd" </dev/null 2>/dev/null); rc=$?
 ran=$(planted_ran)
 if [ -n "$REAL" ]; then
   if [ "$rc" = 0 ] && [ -z "$ran" ] && [[ "$out" == *"Production-Grade Doctrine"* ]]; then report "harness shape (/bin/sh -c), real session-start: bootstrap injected" 0 ""; else report "harness shape (/bin/sh -c), real session-start: bootstrap injected" 1 "rc=$rc planted ran:[$ran] out=$(printf '%s' "$out" | head -c 200)"; fi

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # tests/hooks/test-composer-assembly.sh
 set -euo pipefail
+export BEADS_WORKFLOW=on
 HOOK="$(cd "$(dirname "$0")/../.." && pwd)/hooks/session-start"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin" "$TMP/fixtures" "$TMP/ws" "$TMP/run"

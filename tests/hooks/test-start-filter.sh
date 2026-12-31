@@ -26,7 +26,7 @@ def start(name, mem, hook=root / "hooks", flags=()):
     for k, v in mem.items():
         if "/" not in k and "\n" not in k and len(k) < 200: (w / "bin" / ("recall-" + k)).write_text(v + "\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BEADS_", "BD_", "BSP_", "CURSOR", "COPILOT", "CLAUDE"))}
-    env.update(PATH="%s:/usr/bin:/bin" % (w / "bin"), HOME=str(w / "home"), XDG_RUNTIME_DIR=str(w), CLAUDE_PLUGIN_ROOT=str(hook.parent))
+    env.update(PATH="%s:/usr/bin:/bin" % (w / "bin"), HOME=str(w / "home"), XDG_RUNTIME_DIR=str(w), CLAUDE_PLUGIN_ROOT=str(hook.parent), BEADS_WORKFLOW="on")
     p = subprocess.run(["bash", str(hook / "session-start"), *flags], cwd=w / "proj", env=env, capture_output=True, text=True, timeout=60,
                        input=json.dumps({"session_id": name, "source": "startup"}))
     assert p.returncode == 0, p.stderr[-300:]
